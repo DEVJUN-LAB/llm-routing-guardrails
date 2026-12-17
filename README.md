@@ -2,24 +2,22 @@
 
 [![CI](https://github.com/DEVJUN-LAB/llm-routing-guardrails/actions/workflows/ci.yml/badge.svg)](https://github.com/DEVJUN-LAB/llm-routing-guardrails/actions/workflows/ci.yml)
 
-Zero-dependency Python 3.11+ reference implementation and CLI for production LLM routing, idle-aware SSE streaming, deterministic egress guardrails, and MCP ACI tool-budget linting.
+로컬 개발 환경에서는 정상 동작하던 LLM 호출 코드가 운영 트래픽에서 흔히 멈추는 네 가지 지점(배치 구간 `429` 연쇄 실패, 긴 SSE 응답에서의 `ReadTimeout` 오탐, `HTTP 200`과 함께 내려오는 빈 응답·`<think>` 태그·잘린 JSON, 그리고 MCP 도구 스키마 비대화)을 제어하기 위한 Python 3.11+ 라이브러리와 CLI입니다.
 
-프로덕션 LLM 게이트웨이와 MCP 서버 운영에서 반복적으로 발생하는 429 연쇄 실패, 스트리밍 행(Hang), `HTTP 200` 불량 출력(빈 응답·`<think>` 누출·잘린 JSON), MCP 도구 스키마 비대화를 표준 라이브러리만으로 검증·제어하는 오픈소스 레퍼런스 키트입니다.
+외부 런타임 패키지 설치나 API 키 없이 표준 라이브러리만으로 동작합니다.
 
-## What It Solves
+## Modules
 
-| Module | Problem Addressed | Mechanism |
+| File | Responsibility | Notes |
 |---|---|---|
-| `circuit_breaker.py` | Repeated retries against an unhealthy upstream | Deterministic `CLOSED -> OPEN -> HALF_OPEN` state machine with injectable monotonic clock |
-| `router.py` | Tier mismatch, 429 bursts, silent HTTP 200 truncation | Priority failover across `FAST`/`BALANCED`/`REASONING`, `Retry-After`/backoff, `on_attempt` hook |
-| `streaming.py` | Total `ReadTimeout` killing valid long streams | Separate per-chunk `idle_timeout_sec` and overall `total_timeout_sec` |
-| `egress.py` | Reasoning leaks, ungrounded RAG claims, secrets/PII | `<think>` strip, secret/PII masking, JSON gate, `chunk_id` grounding verifier |
-| `aci_lint.py` | Prompt bloat from naive 1:1 REST-to-MCP wrapping | Pre-deploy audit of tool count, schema tokens, descriptions, and param fan-out |
-| `cli.py` | Running MCP schema checks directly in CI | `llm-guardrails lint-mcp` (`0` pass / `1` fail) and `llm-guardrails scrub-text` |
+| `circuit_breaker.py` | `CLOSED -> OPEN -> HALF_OPEN` 서킷 브레이커 | 단조 시계(`clock`) 주입 지원 |
+| `router.py` | 티어(`FAST`/`BALANCED`/`REASONING`) 기반 우선순위 폴백 | `Retry-After` 존중, 지수 백오프, `on_attempt` 훅 |
+| `streaming.py` | 청크 간 `idle_timeout_sec`과 전체 `total_timeout_sec` 분리 | 장문 추론 스트림의 조기 끊김 방지 |
+| `egress.py` | `<think>` 제거, 시크릿/PII 마스킹, JSON 검증, `chunk_id` 인용 대조 | 불량 JSON을 재시도 가능 장애로 취급 가능 |
+| `aci_lint.py` | MCP 도구 매니페스트 정적 검사 | 도구 수 50개·토큰 상한·설명 누락 점검 |
+| `cli.py` | CI 파이프라인용 커맨드라인 실행기 | `llm-guardrails lint-mcp`, `scrub-text` |
 
-## Quickstart
-
-Requires Python 3.11+. Zero third-party runtime dependencies or live API keys are needed.
+## Installation & Verification
 
 ```bash
 python -m pip install -e ".[dev]"
@@ -29,22 +27,22 @@ pytest -v --cov=llm_routing_guardrails
 python examples/basic_routing.py
 ```
 
-### CLI Usage (`v0.2.0+`)
+## CLI Check in CI
 
-Audit an MCP tool manifest in CI (exits `1` if tool count or schema token budgets are exceeded):
+MCP 도구 매니페스트가 토큰 예산을 넘거나 설명이 빠졌을 때 종료 코드 `1`을 반환합니다.
 
 ```bash
 llm-guardrails lint-mcp examples/sample_mcp_manifest.json --max-tools 50 --max-schema-tokens 12000
 llm-guardrails lint-mcp examples/sample_mcp_manifest.json --format json
 ```
 
-Sanitize leaked `<think>` tags, API keys, and PII from stdin:
+표준 입력에서 `<think>` 블록과 API 키·개인정보 패턴을 치환하려면 아래처럼 실행합니다.
 
 ```bash
-echo '<think>trace</think>Contact devjun@devjun.net with key sk-1234567890abcdefghijklmn' | llm-guardrails scrub-text --pii
+echo '<think>trace</think>Contact devjun@devjun.net key=sk-1234567890abcdefghijklmn' | llm-guardrails scrub-text --pii
 ```
 
-## Library Usage Snapshot
+## Python Example
 
 ```python
 import asyncio
@@ -75,23 +73,22 @@ async def main():
 asyncio.run(main())
 ```
 
-For an HTTP adapter example using Python's built-in `urllib.request`, see [examples/openai_compatible_adapter.py](examples/openai_compatible_adapter.py).
+실제 OpenAI 호환 엔드포인트(`urllib.request` + `Retry-After` 파싱) 연결 구조는 [examples/openai_compatible_adapter.py](examples/openai_compatible_adapter.py)에 분리해 두었습니다.
 
-## Scope, Failure Modes & Security
+## Caveats & Design Boundaries
 
-- **Design limits & trade-offs:** Read [docs/failure-modes.md](docs/failure-modes.md) and [docs/architecture.md](docs/architecture.md) for multi-worker circuit breaker caveats, latency budgets, and regex limitations.
-- **Security disclosures:** See [SECURITY.md](SECURITY.md) (`devjun@devjun.net`).
-- **Release history:** See [CHANGELOG.md](CHANGELOG.md).
+이 라이브러리는 단일 프로세스 메모리 상태와 정규식 휴리스틱을 사용합니다. 멀티 워커 공유 서킷 브레이커나 고대역폭 프록시 등 쓰지 말아야 할 경우는 [docs/failure-modes.md](docs/failure-modes.md)와 [docs/architecture.md](docs/architecture.md)에 적었습니다.
 
-## Reference Architecture
+- Security policy: [SECURITY.md](SECURITY.md) (`devjun@devjun.net`)
+- Release notes: [CHANGELOG.md](CHANGELOG.md)
 
-Detailed production context and trade-offs behind each module are documented on DEVJUN:
+## Background Articles
 
-- **Enterprise MCP Architecture Guide**: ACI · MCP · A2A 3-layer separation, Stateless Streamable HTTP, and central Gateway/OTel/Eval guardrails — [DEVJUN Guide](https://devjun.net/enterprise-mcp-architecture-guide/?utm_source=github&utm_medium=readme&utm_campaign=mcp_hub)
-- **Production MCP Tool Design (ACI & Code Mode)**: Lessons from MCP-Bench, 5 ACI principles, and `@cloudflare/codemode` patterns — [Read the full breakdown](https://devjun.net/production-mcp-aci-code-mode-skill-md-guide/?utm_source=github&utm_medium=readme&utm_campaign=mcp_hub)
-- **Multi-Provider LLM Routing Gateway**: 429 fallback, tier routing, SSE idle timeout vs total timeout separation, and HTTP 200 egress validation — [Architecture notes](https://devjun.net/multi-provider-llm-routing-gateway/?utm_source=github&utm_medium=readme&utm_campaign=mcp_hub)
+- [Multi-Provider LLM Routing Gateway](https://devjun.net/multi-provider-llm-routing-gateway/?utm_source=github&utm_medium=readme&utm_campaign=mcp_hub)
+- [Production MCP Tool Design (ACI & Code Mode)](https://devjun.net/production-mcp-aci-code-mode-skill-md-guide/?utm_source=github&utm_medium=readme&utm_campaign=mcp_hub)
+- [Enterprise MCP & AI Agent Architecture Guide](https://devjun.net/enterprise-mcp-architecture-guide/?utm_source=github&utm_medium=readme&utm_campaign=mcp_hub)
 
-## Contact
+## Contact & License
 
-- DEVJUN (`https://devjun.net`) — `devjun@devjun.net`
-- License: [MIT](LICENSE)
+- DEVJUN (`https://devjun.net`, `devjun@devjun.net`)
+- [MIT License](LICENSE)
