@@ -6,6 +6,7 @@ import pytest
 
 from llm_routing_guardrails import (
     AllProvidersExhaustedError,
+    AttemptRecord,
     CircuitState,
     ModelTier,
     ProviderConfig,
@@ -91,3 +92,38 @@ def test_router_raises_with_attempt_audit_when_all_providers_fail() -> None:
     assert len(exc_info.value.attempts) == 2
     assert exc_info.value.attempts[0].provider_name == "primary"
     assert exc_info.value.attempts[1].provider_name == "secondary"
+
+
+def test_router_honors_retry_after_backoff_on_attempt_hook_and_pii_scrub() -> None:
+    sleeps: list[float] = []
+    observed: list[AttemptRecord] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    async def caller(provider: ProviderConfig, request: RoutingRequest) -> str:
+        if provider.name == "primary":
+            raise ProviderError(
+                "rate limited",
+                status_code=429,
+                retryable=True,
+                retry_after_sec=1.5,
+            )
+        return "reach user@example.com or 010-1111-2222"
+
+    router = ResilientRouter(
+        _providers(),
+        caller,
+        backoff_base_sec=0.5,
+        max_backoff_sec=2.0,
+        sleep=fake_sleep,
+        on_attempt=observed.append,
+    )
+    res = asyncio.run(router.route(RoutingRequest(prompt="ping", scrub_pii=True)))
+
+    assert sleeps == [1.5]
+    assert len(observed) == 2
+    assert observed[0].reason == "http_429"
+    assert observed[1].succeeded is True
+    assert "[REDACTED_EMAIL]" in res.content
+    assert "[REDACTED_PHONE]" in res.content

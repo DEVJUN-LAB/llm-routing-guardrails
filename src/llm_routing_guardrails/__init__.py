@@ -3,6 +3,7 @@
 from llm_routing_guardrails.aci_lint import lint_mcp_tools
 from llm_routing_guardrails.circuit_breaker import CircuitBreaker, CircuitState
 from llm_routing_guardrails.egress import (
+    scrub_pii,
     scrub_secrets,
     strip_think_blocks,
     validate_json_output,
@@ -44,6 +45,7 @@ __all__ = [
     "ValidationResult",
     "guarded_stream",
     "lint_mcp_tools",
+    "scrub_pii",
     "scrub_secrets",
     "strip_think_blocks",
     "validate_json_output",

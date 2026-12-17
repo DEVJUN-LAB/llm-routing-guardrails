@@ -22,6 +22,13 @@ _SECRET_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
+_PII_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "[REDACTED_EMAIL]"),
+    (re.compile(r"\b01[016789]-\d{3,4}-\d{4}\b"), "[REDACTED_PHONE]"),
+    (re.compile(r"\b\d{6}-[1-4]\d{6}\b"), "[REDACTED_ID]"),
+)
+
+
 def strip_think_blocks(text: str) -> str:
     """Remove leaked <think>...</think> reasoning traces before returning output."""
     if not text:
@@ -33,6 +40,14 @@ def scrub_secrets(text: str) -> str:
     """Mask common credential and bearer-token patterns in model output."""
     cleaned = text
     for pattern, replacement in _SECRET_PATTERNS:
+        cleaned = pattern.sub(replacement, cleaned)
+    return cleaned
+
+
+def scrub_pii(text: str) -> str:
+    """Mask common email, mobile phone, and KR national ID patterns."""
+    cleaned = text
+    for pattern, replacement in _PII_PATTERNS:
         cleaned = pattern.sub(replacement, cleaned)
     return cleaned
 

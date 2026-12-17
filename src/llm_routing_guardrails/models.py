@@ -34,6 +34,7 @@ class RoutingRequest:
     tier: ModelTier = ModelTier.BALANCED
     require_json: bool = False
     scrub_output: bool = True
+    scrub_pii: bool = False
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -68,10 +69,12 @@ class ProviderError(Exception):
         *,
         status_code: int | None = None,
         retryable: bool = True,
+        retry_after_sec: float | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.retryable = retryable
+        self.retry_after_sec = retry_after_sec
 
 
 @dataclass(frozen=True, slots=True)

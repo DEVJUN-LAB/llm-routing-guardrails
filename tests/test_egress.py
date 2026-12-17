@@ -1,6 +1,7 @@
 """Tests for egress tag stripping, secret scrubbing, JSON validation, and RAG grounding."""
 
 from llm_routing_guardrails import (
+    scrub_pii,
     scrub_secrets,
     strip_think_blocks,
     validate_json_output,
@@ -69,3 +70,14 @@ def test_verify_grounded_citations_handles_pass_fail_and_abstention() -> None:
     )
     assert fabricated.passed is False
     assert fabricated.invalid_refs == ("doc99#fake",)
+
+
+def test_scrub_pii_masks_email_phone_and_id_patterns() -> None:
+    raw = "mail=dev@example.com mobile=010-9876-5432 id=900101-1234567"
+    cleaned = scrub_pii(raw)
+    assert "dev@example.com" not in cleaned
+    assert "010-9876-5432" not in cleaned
+    assert "900101-1234567" not in cleaned
+    assert "[REDACTED_EMAIL]" in cleaned
+    assert "[REDACTED_PHONE]" in cleaned
+    assert "[REDACTED_ID]" in cleaned
