@@ -1,0 +1,47 @@
+# Copy this file to .github/workflows/aci-lint.yml in your repository.
+# It fails the pull request check when the MCP tool manifest exceeds the
+# tool-count or estimated schema-token budget (exit code 1 from lint-mcp).
+name: MCP ACI lint
+
+"on":
+  pull_request:
+    paths:
+      # TODO: replace with the path to your MCP manifest (and keep it in
+      # sync with MCP_MANIFEST below) so the check only runs when it changes.
+      - "path/to/mcp-manifest.json"
+      - ".github/workflows/aci-lint.yml"
+
+permissions:
+  contents: read
+
+env:
+  # TODO: replace with the path to your MCP tool manifest JSON file.
+  # Accepted shapes: a list of tool objects, or {"tools": [...]}.
+  MCP_MANIFEST: path/to/mcp-manifest.json
+
+jobs:
+  aci-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install llm-routing-guardrails
+        run: >-
+          python -m pip install
+          "git+https://github.com/DEVJUN-LAB/llm-routing-guardrails.git@v0.3.0"
+
+      - name: Lint MCP manifest (JSON report)
+        # Adjust --max-tools / --max-schema-tokens to your budgets.
+        # The JSON report (passed, tool_count, estimated_schema_tokens,
+        # findings) is printed to the job log; a budget violation exits 1.
+        run: >-
+          llm-guardrails lint-mcp "$MCP_MANIFEST"
+          --max-tools 50
+          --max-schema-tokens 12000
+          --format json

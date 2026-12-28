@@ -36,6 +36,14 @@ llm-guardrails lint-mcp examples/sample_mcp_manifest.json --max-tools 50 --max-s
 llm-guardrails lint-mcp examples/sample_mcp_manifest.json --format json
 ```
 
+### GitHub Actions 예시
+
+PR에서 MCP 매니페스트의 도구 수·스키마 토큰 상한을 검사하려면 [examples/github-action-aci-lint.yml](examples/github-action-aci-lint.yml)을 자기 저장소의 `.github/workflows/aci-lint.yml`로 복사합니다.
+
+1. 파일 상단의 `MCP_MANIFEST`와 `pull_request.paths`를 자기 매니페스트 경로로 바꿉니다(도구 객체 리스트 또는 `{"tools": [...]}` 형식).
+2. 필요하면 `--max-tools 50`, `--max-schema-tokens 12000` 상한을 조정합니다.
+3. 예시는 Python 3.12에서 이 저장소를 설치한 뒤 `llm-guardrails lint-mcp "$MCP_MANIFEST" --max-tools 50 --max-schema-tokens 12000 --format json`을 실행합니다. JSON 리포트(`passed`, `tool_count`, `estimated_schema_tokens`, `findings`)가 작업 로그에 남고, 상한을 넘으면 종료 코드 `1`로 체크가 실패합니다.
+
 표준 입력에서 `<think>` 블록과 API 키·개인정보 패턴을 치환하려면 아래처럼 실행합니다.
 
 ```bash
@@ -87,6 +95,8 @@ asyncio.run(main())
 - [Multi-Provider LLM Routing Gateway](https://devjun.net/multi-provider-llm-routing-gateway/?utm_source=github&utm_medium=readme&utm_campaign=mcp_hub)
 - [Production MCP Tool Design (ACI & Code Mode)](https://devjun.net/production-mcp-aci-code-mode-skill-md-guide/?utm_source=github&utm_medium=readme&utm_campaign=mcp_hub)
 - [Enterprise MCP & AI Agent Architecture Guide](https://devjun.net/enterprise-mcp-architecture-guide/?utm_source=github&utm_medium=readme&utm_campaign=mcp_hub)
+- [Production MCP Gateway, A2A, OTel & Eval Pipeline](https://devjun.net/production-mcp-gateway-a2a-otel-eval-pipeline/?utm_source=github&utm_medium=readme&utm_campaign=mcp_hub)
+- [Enterprise Local LLM Adoption #1: Hybrid LiteLLM Architecture](https://devjun.net/enterprise-local-llm-adoption-ep1-why-hybrid-litellm-architecture/?utm_source=github&utm_medium=readme&utm_campaign=mcp_hub)
 
 ## Contact & License
 

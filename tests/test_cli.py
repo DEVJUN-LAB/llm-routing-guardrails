@@ -58,3 +58,65 @@ def test_cli_scrub_text_strips_think_secrets_and_pii(monkeypatch, capsys) -> Non
     assert "[REDACTED_EMAIL]" in out
     assert "[REDACTED_PHONE]" in out
     assert "[REDACTED_API_KEY]" in out
+
+
+def test_cli_lint_mcp_json_format_reports_failure_payload(tmp_path: Path, capsys) -> None:
+    bad_manifest = tmp_path / "tools.json"
+    bad_manifest.write_text(
+        json.dumps(
+            [
+                {
+                    "name": f"tool_{i}",
+                    "description": "A sufficiently long tool description for linting.",
+                }
+                for i in range(4)
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    code = main(
+        ["lint-mcp", str(bad_manifest), "--max-tools", "2", "--format", "json"]
+    )
+    out = capsys.readouterr().out
+    payload = json.loads(out)
+
+    assert code == 1
+    assert payload["passed"] is False
+    assert payload["tool_count"] == 4
+    assert isinstance(payload["estimated_schema_tokens"], int)
+    assert payload["estimated_schema_tokens"] > 0
+    assert len(payload["findings"]) == 1
+    finding = payload["findings"][0]
+    assert finding["code"] == "ACI_TOOL_COUNT_EXCEEDED"
+    assert finding["severity"] == "error"
+    assert finding["tool_name"] is None
+    assert "4 tools" in finding["message"]
+    assert "limit 2" in finding["message"]
+
+
+def test_cli_lint_mcp_json_format_reports_token_budget_failure(
+    tmp_path: Path, capsys
+) -> None:
+    manifest = tmp_path / "tools.json"
+    manifest.write_text(
+        json.dumps(
+            [
+                {
+                    "name": "search",
+                    "description": "A sufficiently long tool description for linting.",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    code = main(
+        ["lint-mcp", str(manifest), "--max-schema-tokens", "1", "--format", "json"]
+    )
+    payload = json.loads(capsys.readouterr().out)
+
+    assert code == 1
+    assert payload["passed"] is False
+    assert [f["code"] for f in payload["findings"]] == ["ACI_SCHEMA_TOKEN_BUDGET"]
+    assert payload["findings"][0]["severity"] == "error"
