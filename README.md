@@ -20,6 +20,10 @@
 ## Installation & Verification
 
 ```bash
+git clone https://github.com/DEVJUN-LAB/llm-routing-guardrails.git
+cd llm-routing-guardrails
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\Scripts\activate
 python -m pip install -e ".[dev]"
 ruff check .
 mypy --strict src
