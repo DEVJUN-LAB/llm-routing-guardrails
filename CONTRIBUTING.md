@@ -10,7 +10,7 @@ cd llm-routing-guardrails
 python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 python -m pip install -e ".[dev]"
-llm-guard --help
+llm-guardrails --help
 ```
 
 ## 변경 전 확인
